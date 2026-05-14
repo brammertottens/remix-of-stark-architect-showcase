@@ -72,6 +72,49 @@ Add these scripts to your `package.json` for integrated security checks:
 }
 ```
 
+### Lock-file Hash Verification
+
+A complementary, lower-level defence guards `package-lock.json` itself
+against tampering between commits and installs.
+
+**Components**
+
+| File | Role |
+|------|------|
+| `scripts/verify-lock-file-hash.js` | Computes SHA-256 of `package-lock.json` and compares it to the baseline. Wired up as `preinstall` so it runs before any package is downloaded. |
+| `.lock-file-hash` | Git-tracked baseline digest. Must change in lock-step with `package-lock.json`. |
+| `.git/hooks/pre-commit` | Rejects commits that touch `package-lock.json` without an updated `.lock-file-hash` (unless `HEAD` is GPG-signed). |
+
+**First-time bootstrap.** On the first `npm install` after this repo
+gains a `package-lock.json`, the verification script writes the
+current digest into `.lock-file-hash`. Commit the resulting file so
+future installs validate against it.
+
+**Updating after a legitimate lockfile change.** When you intentionally
+change `package-lock.json` (e.g. adding a dependency), refresh the
+baseline and stage both files together:
+
+```bash
+git show :package-lock.json | shasum -a 256 | awk '{print $1}' > .lock-file-hash
+git add package-lock.json .lock-file-hash
+git commit -m "chore: update dependencies"
+```
+
+The pre-commit hook will block any commit that modifies
+`package-lock.json` without a matching `.lock-file-hash`, unless the
+parent commit carries a Good (`G`) or Good-Unknown (`U`) GPG signature
+— providing a maintainer-signed override path.
+
+**Installing the pre-commit hook on a fresh clone.** Git does not track
+hooks under `.git/hooks/`. Each developer must enable it once after
+cloning, e.g.:
+
+```bash
+cp .githooks/pre-commit .git/hooks/pre-commit  # if vendored
+# or symlink the file shipped at .git/hooks/pre-commit in this repo
+chmod +x .git/hooks/pre-commit
+```
+
 ### Regenerating package-lock.json
 
 If you need to regenerate `package-lock.json` with fresh integrity hashes:
