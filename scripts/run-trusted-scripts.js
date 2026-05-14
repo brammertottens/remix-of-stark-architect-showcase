@@ -84,6 +84,14 @@ function main() {
       log(`  Rebuilding: ${pkg}`, COLORS.yellow);
       execSync(`npm rebuild ${pkg}`, { stdio: 'inherit', timeout: 60000 });
       log(`  ✓ ${pkg} rebuilt successfully`, COLORS.green);
+      try {
+        log(`  Verifying signatures for rebuilt package: ${pkg}`, COLORS.yellow);
+        execSync('npm audit signatures', { stdio: 'inherit', timeout: 30000 });
+        log(`  ✓ Signatures verified for ${pkg}`, COLORS.green);
+      } catch (sigErr) {
+        log(`  ✗ Signature verification failed after rebuilding ${pkg}: ${sigErr.message}`, COLORS.red);
+        process.exit(1);
+      }
     } catch (err) {
       log(`  ✗ Failed to rebuild ${pkg}: ${err.message}`, COLORS.red);
       process.exit(1);

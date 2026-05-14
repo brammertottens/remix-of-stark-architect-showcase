@@ -139,15 +139,21 @@ function verifySignatures() {
 
     if (maj > 8 || (maj === 8 && min >= 15)) {
       ok('npm version supports signature verification');
-      try { execSync('npm audit signatures 2>/dev/null', { encoding: 'utf8', timeout: 30000 }); ok('Signature verification available'); }
-      catch { warn('Signature check skipped (registry support may be required)'); }
+      try {
+        execSync('npm audit signatures', { encoding: 'utf8', timeout: 30000, stdio: 'pipe' });
+        ok('Package signatures verified');
+        return true;
+      } catch (e) {
+        fail(`Signature verification failed: ${e.message}`);
+        return false;
+      }
     } else {
-      warn(`npm ${ver} has limited signature support – consider upgrading`);
+      fail(`npm ${ver} does not support signature verification (requires >= 8.15.0)`);
+      return false;
     }
-    return true;
   } catch (e) {
-    warn(`Could not check npm version: ${e.message}`);
-    return true;
+    fail(`Could not check npm version: ${e.message}`);
+    return false;
   }
 }
 
