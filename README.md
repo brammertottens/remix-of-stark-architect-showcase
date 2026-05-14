@@ -60,6 +60,38 @@ This project is built with:
 - shadcn-ui
 - Tailwind CSS
 
+## Security
+
+This project implements strict security controls to protect against XSS and other web vulnerabilities:
+
+### Content Security Policy (CSP)
+
+A strict Content Security Policy is enforced to prevent XSS attacks by:
+- Blocking all inline scripts
+- Restricting script execution to same-origin only
+- Preventing unsafe eval operations
+- Protecting against clickjacking
+
+**CSP is implemented at multiple levels:**
+1. HTML meta tag in `index.html`
+2. Development server headers in `vite.config.ts`
+3. Production headers via `public/_headers` file
+
+**Documentation**: See [docs/CSP-POLICY.md](docs/CSP-POLICY.md) for detailed information about the CSP configuration, troubleshooting, and maintenance.
+
+**Validation**: CSP validation runs automatically before every build:
+```sh
+npm run validate-csp
+```
+
+### Configuring CSP in Production
+
+For Lovable platform deployments, the `public/_headers` file will be automatically deployed with CSP headers. If you need to configure additional headers:
+
+1. Navigate to Project > Settings in your Lovable dashboard
+2. Look for Headers or Security configuration options
+3. Ensure the Content-Security-Policy header is configured as documented in `docs/CSP-POLICY.md`
+
 ## How can I deploy this project?
 
 Simply open [Lovable](https://lovable.dev/projects/09a14ae7-bd4a-415b-b22e-66bbeb1a9240) and click on Share -> Publish.
