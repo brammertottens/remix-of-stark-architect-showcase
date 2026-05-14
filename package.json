@@ -10,9 +10,11 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "verify-packages": "node scripts/verify-packages.js",
+    "verify-lock-file-hash": "node scripts/verify-lock-file-hash.js",
     "validate-csp": "node scripts/validate-csp.js",
     "security-audit": "npm audit --audit-level=moderate",
     "security-check": "npm run verify-packages && npm run security-audit && npm run validate-csp",
+    "preinstall": "node scripts/verify-lock-file-hash.js",
     "predev": "npm run verify-packages",
     "prebuild": "npm run verify-packages && npm run validate-csp"
   },

@@ -1,0 +1,5 @@
+# SHA-256 of package-lock.json — populated automatically by
+# scripts/verify-lock-file-hash.js on the first `npm install`.
+# Update this file whenever package-lock.json is legitimately changed:
+#   git show :package-lock.json | shasum -a 256 | awk '{print $1}' > .lock-file-hash
+# See SECURITY.md › Lock-file Hash Verification for details.
