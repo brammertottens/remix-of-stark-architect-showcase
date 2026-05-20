@@ -1,0 +1,11 @@
+# Content Security Policy Headers
+# This file configures HTTP headers for static hosting platforms (Netlify, Lovable, etc.)
+# Generated automatically from csp-config.js by scripts/generate-csp-headers.js — do not edit by hand.
+# See docs/CSP-POLICY.md for detailed documentation
+
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: geolocation=(), microphone=(), camera=()

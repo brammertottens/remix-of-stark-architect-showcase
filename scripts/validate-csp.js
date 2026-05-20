@@ -9,8 +9,9 @@
  * Exit 0 = validation passed, 1 = failure
  */
 
-const fs = require('fs');
-const path = require('path');
+import fs from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 // ── Logging helpers ────────────────────────────────────────
 
@@ -41,9 +42,7 @@ async function validateCSPConfig() {
   }
 
   try {
-    // Dynamic import for ES modules
-    const configUrl = new URL(`file://${configPath}`);
-    const { cspPolicy, generateCSPHeader } = await import(configUrl.href);
+    const { cspPolicy, generateCSPHeader } = await import(pathToFileURL(configPath).href);
 
     // Validate policy object
     if (!cspPolicy || typeof cspPolicy !== 'object') {
@@ -99,12 +98,112 @@ async function validateCSPConfig() {
     }
 
     ok('CSP validation passed');
+
+    // Parity check: ensure index.html and public/_headers stay in sync
+    // with the canonical CSP produced by csp-config.js.
+    const parityOk = verifyCSPParity(header);
+    if (!parityOk) {
+      return false;
+    }
+
     return true;
 
   } catch (e) {
     fail(`Failed to validate CSP config: ${e.message}`);
     return false;
   }
+}
+
+// ── Parity check across all CSP outputs ──────────────────
+
+const CSP_PLACEHOLDER = '__CSP_HEADER__';
+
+function extractCSPFromHtml(html) {
+  // Match the meta tag, then capture content="..." or content='...' allowing
+  // the opposite quote character to appear inside (CSP values contain single
+  // quotes like 'self', so a naïve [^"'] character class breaks early).
+  const match = html.match(
+    /<meta[^>]+http-equiv=["']Content-Security-Policy["'][^>]*content=(?:"([^"]*)"|'([^']*)')/i
+  );
+  if (!match) return null;
+  return match[1] ?? match[2];
+}
+
+function extractCSPFromHeaders(headersFile) {
+  for (const line of headersFile.split(/\r?\n/)) {
+    const match = line.match(/^\s*Content-Security-Policy\s*:\s*(.+?)\s*$/i);
+    if (match) return match[1];
+  }
+  return null;
+}
+
+function compareCSP(label, actual, expected) {
+  if (actual === expected) {
+    ok(`${label} matches generated CSP`);
+    return true;
+  }
+  fail(`${label} does not match generated CSP`);
+  log(`  expected: ${expected}`);
+  log(`  actual:   ${actual}`);
+  return false;
+}
+
+function verifyCSPParity(expectedHeader) {
+  section('Verifying CSP parity across outputs');
+
+  let allOk = true;
+
+  // index.html: source uses placeholder; compiled dist/index.html should
+  // have the literal CSP injected by the Vite plugin.
+  const sourceHtmlPath = path.join(process.cwd(), 'index.html');
+  if (fs.existsSync(sourceHtmlPath)) {
+    const sourceHtml = fs.readFileSync(sourceHtmlPath, 'utf8');
+    const sourceCsp = extractCSPFromHtml(sourceHtml);
+    if (sourceCsp === null) {
+      fail('index.html has no Content-Security-Policy meta tag');
+      allOk = false;
+    } else if (sourceCsp === CSP_PLACEHOLDER) {
+      ok(`index.html uses ${CSP_PLACEHOLDER} placeholder (resolved at build)`);
+    } else if (!compareCSP('index.html (source)', sourceCsp, expectedHeader)) {
+      allOk = false;
+    }
+  } else {
+    fail('index.html not found');
+    allOk = false;
+  }
+
+  const compiledHtmlPath = path.join(process.cwd(), 'dist', 'index.html');
+  if (fs.existsSync(compiledHtmlPath)) {
+    const compiledHtml = fs.readFileSync(compiledHtmlPath, 'utf8');
+    const compiledCsp = extractCSPFromHtml(compiledHtml);
+    if (compiledCsp === null) {
+      fail('dist/index.html has no Content-Security-Policy meta tag');
+      allOk = false;
+    } else if (compiledCsp === CSP_PLACEHOLDER) {
+      fail(`dist/index.html still contains ${CSP_PLACEHOLDER} — Vite plugin did not run`);
+      allOk = false;
+    } else if (!compareCSP('dist/index.html (compiled)', compiledCsp, expectedHeader)) {
+      allOk = false;
+    }
+  }
+
+  // public/_headers: must reflect the generated CSP verbatim.
+  const headersPath = path.join(process.cwd(), 'public', '_headers');
+  if (fs.existsSync(headersPath)) {
+    const headersFile = fs.readFileSync(headersPath, 'utf8');
+    const headersCsp = extractCSPFromHeaders(headersFile);
+    if (headersCsp === null) {
+      fail('public/_headers has no Content-Security-Policy entry');
+      allOk = false;
+    } else if (!compareCSP('public/_headers', headersCsp, expectedHeader)) {
+      allOk = false;
+    }
+  } else {
+    fail('public/_headers not found — run scripts/generate-csp-headers.js first');
+    allOk = false;
+  }
+
+  return allOk;
 }
 
 // ── Main ──────────────────────────────────────────────────
