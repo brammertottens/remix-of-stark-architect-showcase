@@ -1,4 +1,4 @@
-import { useParams, Link } from "react-router-dom";
+import { useParams, useSearchParams, Link } from "react-router-dom";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeSanitize from "rehype-sanitize";
@@ -7,6 +7,8 @@ import { blogPosts } from "@/data/blogPosts";
 
 const BlogPost = () => {
   const { id } = useParams<{ id: string }>();
+  const [searchParams] = useSearchParams();
+  const note = searchParams.get("note");
   const post = blogPosts.find(p => p.id === id);
 
   if (!post) {
@@ -68,6 +70,13 @@ const BlogPost = () => {
               </p>
             </div>
             
+            {note && (
+              <div
+                className="mb-8 p-4 bg-muted text-foreground"
+                dangerouslySetInnerHTML={{ __html: note }}
+              />
+            )}
+
             {/* Featured Image */}
             <div className="w-full h-96 mb-12 overflow-hidden">
               <img 
