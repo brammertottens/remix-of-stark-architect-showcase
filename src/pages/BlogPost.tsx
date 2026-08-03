@@ -71,10 +71,9 @@ const BlogPost = () => {
             </div>
             
             {note && (
-              <div
-                className="mb-8 p-4 bg-muted text-foreground"
-                dangerouslySetInnerHTML={{ __html: note }}
-              />
+              <div className="mb-8 p-4 bg-muted text-foreground">
+                {note}
+              </div>
             )}
 
             {/* Featured Image */}
