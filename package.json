@@ -16,6 +16,7 @@
     "audit-sigs": "npm audit signatures || exit 1",
     "security-audit": "npm audit --audit-level=moderate",
     "security-check": "npm run verify-packages && npm run audit-sigs && npm run security-audit && npm run validate-csp",
+    "prepare": "node scripts/install-git-hooks.js",
     "preinstall": "node scripts/verify-lock-file-hash.js",
     "predev": "npm run verify-packages",
     "prebuild": "npm run verify-packages && npm run generate-csp-headers && npm run validate-csp"

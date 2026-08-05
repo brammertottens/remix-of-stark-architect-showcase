@@ -134,9 +134,19 @@ against tampering between commits and installs.
 
 | File | Role |
 |------|------|
-| `scripts/verify-lock-file-hash.js` | Computes SHA-256 of `package-lock.json` and compares it to the baseline. Wired up as `preinstall` so it runs before any package is downloaded. |
+| `scripts/verify-lock-file-hash.js` | Computes SHA-256 of `package-lock.json` and compares it to the baseline. Wired up as `preinstall` so it runs before any package is downloaded — and therefore also runs in CI. |
 | `.lock-file-hash` | Git-tracked baseline digest. Must change in lock-step with `package-lock.json`. |
-| `.git/hooks/pre-commit` | Rejects commits that touch `package-lock.json` without an updated `.lock-file-hash` (unless `HEAD` is GPG-signed). |
+| `.githooks/pre-commit` | Version-controlled hook. Rejects a commit that (a) stages only one of `package-lock.json` / `.lock-file-hash`, or (b) stages a `.lock-file-hash` that does not match the SHA-256 of the staged `package-lock.json`. |
+| `scripts/install-git-hooks.js` | Copies `.githooks/*` into `.git/hooks/`. Runs automatically via the `prepare` script on `npm install` / `bun install`. |
+
+> **Threat-model note.** A client-side `pre-commit` hook is a convenience
+> tripwire, **not** a security boundary: it can be skipped with
+> `git commit --no-verify` and is absent for anyone who has not installed it.
+> The controls that actually *enforce* lock-file integrity against an
+> attacker with write access are **server-side**: the CI hash check
+> (`verify-lock-file-hash.js` runs on every install, including CI) plus the
+> branch-protection review requirement described in `CONTRIBUTING.md`. The
+> hook exists to catch honest mistakes early, before they reach review.
 
 **First-time bootstrap.** On the first `npm install` after this repo
 gains a `package-lock.json`, the verification script writes the
@@ -153,19 +163,24 @@ git add package-lock.json .lock-file-hash
 git commit -m "chore: update dependencies"
 ```
 
-The pre-commit hook will block any commit that modifies
-`package-lock.json` without a matching `.lock-file-hash`, unless the
-parent commit carries a Good (`G`) or Good-Unknown (`U`) GPG signature
-— providing a maintainer-signed override path.
+The pre-commit hook will block any commit that stages one of the two
+files without the other, or that modifies `package-lock.json` without a
+matching `.lock-file-hash`.
 
-**Installing the pre-commit hook on a fresh clone.** Git does not track
-hooks under `.git/hooks/`. Each developer must enable it once after
-cloning, e.g.:
+> **No signature override.** Earlier revisions of this hook allowed a
+> lockfile change through when the *parent* commit carried a GPG
+> signature. That was unsound — the parent's signature says nothing about
+> the change being committed, so any commit following a signed commit was
+> auto-allowed. The override has been removed. If a lockfile change is
+> legitimate, refresh `.lock-file-hash` and stage both files together.
+
+**Installing the pre-commit hook.** The hook is version-controlled at
+`.githooks/pre-commit` and installed into `.git/hooks/` automatically by
+the `prepare` script (`node scripts/install-git-hooks.js`), which runs on
+`npm install` / `bun install`. To (re)install manually:
 
 ```bash
-cp .githooks/pre-commit .git/hooks/pre-commit  # if vendored
-# or symlink the file shipped at .git/hooks/pre-commit in this repo
-chmod +x .git/hooks/pre-commit
+node scripts/install-git-hooks.js
 ```
 
 ### 2. CI/CD Pipeline (GitHub Actions)
@@ -187,6 +202,9 @@ jobs:
         uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
+
+      - name: Verify lock-file integrity
+        run: node scripts/verify-lock-file-hash.js
 
       - name: Install dependencies (scripts blocked)
         run: bun install

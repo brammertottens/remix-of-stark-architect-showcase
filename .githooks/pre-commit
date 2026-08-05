@@ -1,0 +1,88 @@
+#!/bin/sh
+#
+# pre-commit hook: lock-file integrity guard
+#
+# Enforces that package-lock.json and its .lock-file-hash baseline move in
+# lock-step and stay consistent:
+#
+#   1. Coordinated commit — if one of the two files is staged without the
+#      other, reject. A lockfile change must be accompanied by a baseline
+#      update, and vice-versa.
+#   2. Hash match — when package-lock.json is staged, the staged
+#      .lock-file-hash must equal the SHA-256 of the staged package-lock.json.
+#
+# NOTE: a client-side hook is a convenience / early-warning tripwire, not a
+# security boundary. It can be skipped with `git commit --no-verify` and is
+# absent for anyone who has not installed it. The enforced controls are the
+# CI hash check (scripts/verify-lock-file-hash.js, wired as preinstall) and
+# the server-side review requirement — see SECURITY.md and CONTRIBUTING.md.
+#
+# This file is version-controlled at .githooks/pre-commit and installed into
+# .git/hooks/ by `scripts/install-git-hooks.js` (run via the "prepare" script).
+
+set -eu
+
+LOCK="package-lock.json"
+BASELINE=".lock-file-hash"
+
+sha256_of_stdin() {
+    if command -v shasum >/dev/null 2>&1; then
+        shasum -a 256 | awk '{print $1}'
+    elif command -v sha256sum >/dev/null 2>&1; then
+        sha256sum | awk '{print $1}'
+    else
+        openssl dgst -sha256 | awk '{print $NF}'
+    fi
+}
+
+is_staged() {
+    git diff --cached --name-only --diff-filter=ACMR | grep -qx "$1"
+}
+
+lock_staged=false
+baseline_staged=false
+if is_staged "$LOCK"; then lock_staged=true; fi
+if is_staged "$BASELINE"; then baseline_staged=true; fi
+
+# Neither file touched — nothing to enforce.
+if [ "$lock_staged" = false ] && [ "$baseline_staged" = false ]; then
+    exit 0
+fi
+
+# 1. Coordinated-commit check: both files must be staged together.
+if [ "$lock_staged" != "$baseline_staged" ]; then
+    cat >&2 <<EOF
+[pre-commit] ✗ Refusing commit: $LOCK and $BASELINE must be staged together.
+
+  staged $LOCK : ${lock_staged}
+  staged $BASELINE   : ${baseline_staged}
+
+  A lockfile change must carry a matching integrity-baseline update (and
+  vice-versa). Refresh the baseline and stage both files:
+
+    git show :$LOCK | shasum -a 256 | awk '{print \$1}' > $BASELINE
+    git add $LOCK $BASELINE
+EOF
+    exit 1
+fi
+
+# 2. Hash-match check: staged baseline must equal SHA-256 of staged lockfile.
+staged_lock_hash=$(git show ":$LOCK" | sha256_of_stdin)
+staged_baseline=$(git show ":$BASELINE" | sed 's/#.*$//' | tr -d '[:space:]')
+
+if [ "$staged_lock_hash" = "$staged_baseline" ] && [ -n "$staged_baseline" ]; then
+    exit 0
+fi
+
+cat >&2 <<EOF
+[pre-commit] ✗ Refusing commit: $LOCK integrity check failed.
+
+  staged $LOCK SHA-256 : ${staged_lock_hash}
+  staged $BASELINE     : ${staged_baseline:-<missing or empty>}
+
+  Refresh the baseline to match the new lockfile and re-stage it:
+
+    git show :$LOCK | shasum -a 256 | awk '{print \$1}' > $BASELINE
+    git add $BASELINE
+EOF
+exit 1
